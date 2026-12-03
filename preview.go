@@ -287,7 +287,9 @@ func text(s string) *at.Value { return &at.Value{Value: &at.Value_Text{Text: s}}
 
 func known(f at.Field) *at.FieldRef { return &at.FieldRef{Field: &at.FieldRef_Known{Known: f}} }
 
-func user(name string) *at.FieldRef { return &at.FieldRef{Field: &at.FieldRef_UserOption{UserOption: name}} }
+func user(name string) *at.FieldRef {
+	return &at.FieldRef{Field: &at.FieldRef_UserOption{UserOption: name}}
+}
 
 // get is a record's value of field f; nil (whose getters give zero values) when the
 // record doesn't hold it.
