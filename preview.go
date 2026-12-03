@@ -97,25 +97,25 @@ func Arm(ctx context.Context, world *at.World, pane uint32, w Watch) (dead bool,
 	argv = append(append([]string(nil), argv...), "died", "")
 	set := func(name string, v *at.Value) *at.Request {
 		return &at.Request{Request: &at.Request_SetOption{SetOption: &at.SetOption{
-			Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: paneTarget(pane), Name: name, Value: v}}}
+			Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: at.PaneTarget(pane), Name: name, Value: v}}}
 	}
 	reqs := []*at.Request{
-		set("remain-on-exit", text("on")),
-		set("@"+optSession, text(w.Session)),
-		set("@"+optLabel, text(w.Label)),
+		set("remain-on-exit", at.TextValue("on")),
+		set("@"+optSession, at.TextValue(w.Session)),
+		set("@"+optLabel, at.TextValue(w.Label)),
 	}
 	if w.Throwaway != "" {
-		reqs = append(reqs, set("@"+optThrowaway, text(w.Throwaway)))
+		reqs = append(reqs, set("@"+optThrowaway, at.TextValue(w.Throwaway)))
 	}
 	reqs = append(reqs,
 		&at.Request{Request: &at.Request_SetHook{SetHook: &at.SetHook{
-			Scope: at.HookScope_HOOK_SCOPE_PANE, Target: paneTarget(pane), Hook: "pane-died",
+			Scope: at.HookScope_HOOK_SCOPE_PANE, Target: at.PaneTarget(pane), Hook: "pane-died",
 			Actions: []*at.Request{{Request: &at.Request_StartProgram{StartProgram: &at.StartProgram{
 				Program: &at.Program{Argv: argv, FromEvent: []*at.ArgFromEvent{
 					{Index: uint32(len(argv) - 1), Field: at.Field_FIELD_PANE_ID}}}}}}},
 		}}},
 		&at.Request{Request: &at.Request_Query{Query: &at.Query{
-			Target: paneTarget(pane), Fields: []*at.FieldRef{known(at.Field_FIELD_PANE_DEAD)}}}},
+			Target: at.PaneTarget(pane), Fields: []*at.FieldRef{at.Known(at.Field_FIELD_PANE_DEAD)}}}},
 	)
 	answers, err := world.Batch(ctx, &at.Batch{Requests: reqs})
 	if err != nil {
@@ -130,24 +130,24 @@ func Arm(ctx context.Context, world *at.World, pane uint32, w Watch) (dead bool,
 	if len(all) != len(reqs) {
 		return false, fmt.Errorf("arming pane %%%d: the world answered %d of %d requests", pane, len(all), len(reqs))
 	}
-	return get(all[len(all)-1].GetRecord(), known(at.Field_FIELD_PANE_DEAD)).GetFlag(), nil
+	return all[len(all)-1].GetRecord().Lookup(at.Known(at.Field_FIELD_PANE_DEAD)).GetFlag(), nil
 }
 
 // Disarm closes the panes showing throwaway without telling anyone: the session is
 // ending that server itself.
 func Disarm(ctx context.Context, world *at.World, throwaway string) error {
 	recs, err := world.List(ctx, &at.List{Kind: at.ListKind_LIST_PANES, Scope: at.ListScope_LIST_SCOPE_ALL,
-		Fields: []*at.FieldRef{known(at.Field_FIELD_PANE_ID), user(optThrowaway)}})
+		Fields: []*at.FieldRef{at.Known(at.Field_FIELD_PANE_ID), at.User(optThrowaway)}})
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, r := range recs.GetRecords() {
-		pane := get(r, known(at.Field_FIELD_PANE_ID)).GetPane()
-		if pane == nil || get(r, user(optThrowaway)).GetText() != throwaway {
+		pane := r.Lookup(at.Known(at.Field_FIELD_PANE_ID)).GetPane()
+		if pane == nil || r.Lookup(at.User(optThrowaway)).GetText() != throwaway {
 			continue
 		}
-		if err := world.Kill(ctx, &at.Kill{Kind: at.KillKind_KILL_PANE, Target: paneTarget(pane.GetId())}); err != nil {
+		if err := world.Kill(ctx, &at.Kill{Kind: at.KillKind_KILL_PANE, Target: at.PaneTarget(pane.GetId())}); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -222,35 +222,35 @@ var cell = strings.NewReplacer("\r", "", "\n", " ", "|", `\|`, `\`, `\\`, "`", "
 // or one that isn't dead, which it leaves alone.
 func Died(ctx context.Context, world *at.World, pane uint32, wake func(session, text string) error) (d Death, ok bool, err error) {
 	fields := []*at.FieldRef{
-		known(at.Field_FIELD_PANE_DEAD), known(at.Field_FIELD_PANE_DEAD_STATUS), known(at.Field_FIELD_PANE_DEAD_SIGNAL),
-		user(optLabel), user(optSession), user(optThrowaway),
-		known(at.Field_FIELD_SESSION_NAME), known(at.Field_FIELD_WINDOW_INDEX), known(at.Field_FIELD_WINDOW_NAME),
+		at.Known(at.Field_FIELD_PANE_DEAD), at.Known(at.Field_FIELD_PANE_DEAD_STATUS), at.Known(at.Field_FIELD_PANE_DEAD_SIGNAL),
+		at.User(optLabel), at.User(optSession), at.User(optThrowaway),
+		at.Known(at.Field_FIELD_SESSION_NAME), at.Known(at.Field_FIELD_WINDOW_INDEX), at.Known(at.Field_FIELD_WINDOW_NAME),
 	}
-	r, err := world.Query(ctx, &at.Query{Target: paneTarget(pane), Fields: fields})
+	r, err := world.Query(ctx, &at.Query{Target: at.PaneTarget(pane), Fields: fields})
 	if err != nil {
 		return d, false, err
 	}
-	label := get(r, user(optLabel)).GetText()
-	if !get(r, known(at.Field_FIELD_PANE_DEAD)).GetFlag() || label == "" {
+	label := r.Lookup(at.User(optLabel)).GetText()
+	if !r.Lookup(at.Known(at.Field_FIELD_PANE_DEAD)).GetFlag() || label == "" {
 		return d, false, nil
 	}
 	d = Death{
 		Pane: fmt.Sprintf("%%%d", pane),
-		Window: fmt.Sprintf("%s:%d (%s)", get(r, known(at.Field_FIELD_SESSION_NAME)).GetText(),
-			get(r, known(at.Field_FIELD_WINDOW_INDEX)).GetNumber(), get(r, known(at.Field_FIELD_WINDOW_NAME)).GetText()),
-		Status: get(r, known(at.Field_FIELD_PANE_DEAD_STATUS)).GetNumber(),
-		Signal: get(r, known(at.Field_FIELD_PANE_DEAD_SIGNAL)).GetText(),
-		Watch:  Watch{Label: label, Session: get(r, user(optSession)).GetText(), Throwaway: get(r, user(optThrowaway)).GetText()},
+		Window: fmt.Sprintf("%s:%d (%s)", r.Lookup(at.Known(at.Field_FIELD_SESSION_NAME)).GetText(),
+			r.Lookup(at.Known(at.Field_FIELD_WINDOW_INDEX)).GetNumber(), r.Lookup(at.Known(at.Field_FIELD_WINDOW_NAME)).GetText()),
+		Status: r.Lookup(at.Known(at.Field_FIELD_PANE_DEAD_STATUS)).GetNumber(),
+		Signal: r.Lookup(at.Known(at.Field_FIELD_PANE_DEAD_SIGNAL)).GetText(),
+		Watch:  Watch{Label: label, Session: r.Lookup(at.User(optSession)).GetText(), Throwaway: r.Lookup(at.User(optThrowaway)).GetText()},
 	}
 	start := int32(-200)
-	if c, err := world.Capture(ctx, &at.Capture{Target: paneTarget(pane), StartLine: &start, Join: true}); err == nil {
+	if c, err := world.Capture(ctx, &at.Capture{Target: at.PaneTarget(pane), StartLine: &start, Join: true}); err == nil {
 		lines := make([]string, 0, len(c.GetLines()))
 		for _, l := range c.GetLines() {
 			lines = append(lines, l.GetText())
 		}
 		d.Lines = tail(lines)
 	}
-	killErr := world.Kill(ctx, &at.Kill{Kind: at.KillKind_KILL_PANE, Target: paneTarget(pane)})
+	killErr := world.Kill(ctx, &at.Kill{Kind: at.KillKind_KILL_PANE, Target: at.PaneTarget(pane)})
 	if d.Clean() || d.Session == "" {
 		return d, true, killErr
 	}
@@ -275,30 +275,4 @@ func tail(screen []string) []string {
 		lines = lines[len(lines)-lastLines:]
 	}
 	return lines
-}
-
-// The language's shapes, built and read.
-
-func paneTarget(id uint32) *at.Target {
-	return &at.Target{Target: &at.Target_Pane{Pane: &at.PaneId{Id: id}}}
-}
-
-func text(s string) *at.Value { return &at.Value{Value: &at.Value_Text{Text: s}} }
-
-func known(f at.Field) *at.FieldRef { return &at.FieldRef{Field: &at.FieldRef_Known{Known: f}} }
-
-func user(name string) *at.FieldRef {
-	return &at.FieldRef{Field: &at.FieldRef_UserOption{UserOption: name}}
-}
-
-// get is a record's value of field f; nil (whose getters give zero values) when the
-// record doesn't hold it.
-func get(r *at.Record, f *at.FieldRef) *at.Value {
-	for _, fv := range r.GetValues() {
-		g := fv.GetField()
-		if g.GetKnown() == f.GetKnown() && g.GetUserOption() == f.GetUserOption() {
-			return fv.GetValue()
-		}
-	}
-	return nil
 }
