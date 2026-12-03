@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -47,6 +48,9 @@ func hookArgv() ([]string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
+	}
+	if stem := strings.TrimSuffix(filepath.Base(exe), filepath.Ext(exe)); strings.EqualFold(stem, Role) {
+		return []string{exe}, nil
 	}
 	return []string{exe, Role}, nil
 }
