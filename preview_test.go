@@ -23,7 +23,7 @@ func TestTheWakeIsAHeadingATableAndTheLastLines(t *testing.T) {
 		t.Fatalf("got\n%s\n\nwant\n%s", got, want)
 	}
 
-	d = Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "quiet"}, Status: "1"}
+	d = Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "quiet"}, Status: 1}
 	want = "**Preview closed**\n\n| | |\n|---|---|\n| preview | quiet |\n" +
 		"| program | exited with status 1 |\n| closed by | its program, not Nelson |\n" +
 		"\n<!-- for-claude -->\n\n| | |\n|---|---|\n| pane | %5, in window @2, now gone |\n| screen | empty |"
@@ -36,7 +36,7 @@ func TestTheWakeIsAHeadingATableAndTheLastLines(t *testing.T) {
 // needs (ATC-178): which preview, how its program ended, who closed it. The pane, the
 // test server and the screen are Claude's, after it.
 func TestNelsonsRowsComeBeforeTheForClaudeLine(t *testing.T) {
-	d := Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "strip", Throwaway: "t1"}, Status: "1",
+	d := Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "strip", Throwaway: "t1"}, Status: 1,
 		Lines: []string{"the last words"}}
 	his, claudes, ok := strings.Cut(d.Message(), "\n"+ForClaude+"\n")
 	if !ok {
@@ -53,6 +53,21 @@ func TestNelsonsRowsComeBeforeTheForClaudeLine(t *testing.T) {
 		}
 		if !strings.Contains(claudes, want) {
 			t.Errorf("Claude's part doesn't say %q:\n%s", want, claudes)
+		}
+	}
+}
+
+// The hook names its pane as the world formats a pane id (%5); people and older
+// callers pass the same, and a bare number is the id itself.
+func TestAPaneIsReadAsTmuxNamesItOrAsItsNumber(t *testing.T) {
+	for in, want := range map[string]uint32{"%5": 5, "12": 12} {
+		if got, err := ParsePane(in); err != nil || got != want {
+			t.Errorf("ParsePane(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "%", "@3", "%x"} {
+		if _, err := ParsePane(in); err == nil {
+			t.Errorf("ParsePane(%q) took it as a pane", in)
 		}
 	}
 }
