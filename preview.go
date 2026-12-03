@@ -21,12 +21,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"forgejo.romaine.life/romaine-life/at-protocol/gen/go/self"
 )
 
 // Sender is the name at-claude's wake gives these messages (at-claude wake -from).
@@ -38,21 +37,14 @@ const Sender = "tmux-preview"
 const Role = "tmux-preview"
 
 // HookArgv is the argv the pane-died hook starts, before `died <pane>`; nil means this
-// process's own executable as the tmux-preview role.
+// build's ordos.exe as the tmux-preview role (ordos.md 2.1).
 var HookArgv []string
 
 func hookArgv() ([]string, error) {
 	if HookArgv != nil {
 		return HookArgv, nil
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	if stem := strings.TrimSuffix(filepath.Base(exe), filepath.Ext(exe)); strings.EqualFold(stem, Role) {
-		return []string{exe}, nil
-	}
-	return []string{exe, Role}, nil
+	return self.Role(Role)
 }
 
 // The pane options an armed pane carries, without their @.
