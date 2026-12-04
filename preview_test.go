@@ -9,24 +9,24 @@ import (
 // its label kept from reading as markdown, and its last lines in a block no line of
 // theirs can close.
 func TestTheWakeIsAHeadingATableAndTheLastLines(t *testing.T) {
-	d := Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "strip | *new*", Throwaway: "t1"}, Signal: "9",
+	d := Death{Pane: "%5", Tab: "@2", Watch: Watch{Label: "strip | *new*", Throwaway: "t1"}, Signal: "9",
 		Lines: []string{"panic: ```", "exit"}}
 	want := "**Preview closed**\n\n| | |\n|---|---|\n" +
 		`| preview | strip \| \*new\* |` + "\n" +
 		"| program | ended by signal 9 |\n" +
 		"| closed by | its program, not Nelson |\n" +
 		"\n<!-- for-claude -->\n\n| | |\n|---|---|\n" +
-		"| pane | %5, in window @2, now gone |\n" +
-		"| test server | t1: an attach exits 1 when its server ends, by its time limit, kill-server or a crash |\n" +
+		"| pane | %5, in tab @2, now gone |\n" +
+		"| test server | t1: an attach exits 1 when its server ends, by its time limit, ordos end or a crash |\n" +
 		"\n**Last lines**\n\n````\npanic: ```\nexit\n````"
 	if got := d.Message(); got != want {
 		t.Fatalf("got\n%s\n\nwant\n%s", got, want)
 	}
 
-	d = Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "quiet"}, Status: 1}
+	d = Death{Pane: "%5", Tab: "@2", Watch: Watch{Label: "quiet"}, Status: 1}
 	want = "**Preview closed**\n\n| | |\n|---|---|\n| preview | quiet |\n" +
 		"| program | exited with status 1 |\n| closed by | its program, not Nelson |\n" +
-		"\n<!-- for-claude -->\n\n| | |\n|---|---|\n| pane | %5, in window @2, now gone |\n| screen | empty |"
+		"\n<!-- for-claude -->\n\n| | |\n|---|---|\n| pane | %5, in tab @2, now gone |\n| screen | empty |"
 	if got := d.Message(); got != want {
 		t.Fatalf("an empty screen: got\n%s\n\nwant\n%s", got, want)
 	}
@@ -36,7 +36,7 @@ func TestTheWakeIsAHeadingATableAndTheLastLines(t *testing.T) {
 // needs (ATC-178): which preview, how its program ended, who closed it. The pane, the
 // test server and the screen are Claude's, after it.
 func TestNelsonsRowsComeBeforeTheForClaudeLine(t *testing.T) {
-	d := Death{Pane: "%5", Window: "@2", Watch: Watch{Label: "strip", Throwaway: "t1"}, Status: 1,
+	d := Death{Pane: "%5", Tab: "@2", Watch: Watch{Label: "strip", Throwaway: "t1"}, Status: 1,
 		Lines: []string{"the last words"}}
 	his, claudes, ok := strings.Cut(d.Message(), "\n"+ForClaude+"\n")
 	if !ok {

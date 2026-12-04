@@ -1,11 +1,11 @@
 // Package preview watches the panes a session opens in Nelson's world to show him
 // something (SES-174): a test world's split from tmux-throwaway show or show-pane, or
-// a window from tmux-preview window. When one closes some way other than by him, the
+// a tab from tmux-preview window. When one closes some way other than by him, the
 // session is told, through at-claude's wake as tmux-preview's message, with the pane's
 // last lines; when he closes it, nothing is said.
 //
 // The two are told apart by how the pane ends, with no guessing. His Ctrl+W (the at
-// config's binding) and an agent's own close run kill-pane, which fires no hook. A
+// config's binding) and an agent's own close run pane kill, which fires no hook. A
 // program that ends, crashes or is killed leaves its pane dead, since an armed pane
 // keeps remain-on-exit on, and fires pane-died, whose hook runs `tmux-preview died`.
 // That reads the exit status: 0 is the program ending as asked, so the pane just
@@ -75,7 +75,7 @@ type Watch struct {
 	Throwaway string
 }
 
-// ParsePane reads a pane as tmux names it (%5) or as a bare number.
+// ParsePane reads a pane as the sessions role names it (%5) or as a bare number.
 func ParsePane(s string) (uint32, error) {
 	n, err := strconv.ParseUint(strings.TrimPrefix(s, "%"), 10, 32)
 	if err != nil {
@@ -94,7 +94,7 @@ func Arm(ctx context.Context, world *at.World, pane uint32, w Watch) (dead bool,
 	}
 	argv = append(append([]string(nil), argv...), "died", "")
 	set := func(name string, v *at.Value) *at.Request {
-		return &at.Request{Request: &at.Request_SetOption{SetOption: &at.SetOption{
+		return &at.Request{Request: &at.Request_OptionSet{OptionSet: &at.OptionSet{
 			Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: at.PaneTarget(pane), Name: name, Value: v}}}
 	}
 	reqs := []*at.Request{
@@ -106,9 +106,9 @@ func Arm(ctx context.Context, world *at.World, pane uint32, w Watch) (dead bool,
 		reqs = append(reqs, set("@"+optThrowaway, at.TextValue(w.Throwaway)))
 	}
 	reqs = append(reqs,
-		&at.Request{Request: &at.Request_SetHook{SetHook: &at.SetHook{
+		&at.Request{Request: &at.Request_HookSet{HookSet: &at.HookSet{
 			Scope: at.HookScope_HOOK_SCOPE_PANE, Target: at.PaneTarget(pane), Hook: "pane-died",
-			Actions: []*at.Request{{Request: &at.Request_StartProgram{StartProgram: &at.StartProgram{
+			Actions: []*at.Request{{Request: &at.Request_RoleStart{RoleStart: &at.RoleStart{
 				Program: &at.Program{Argv: argv, FromEvent: []*at.ArgFromEvent{
 					{Index: uint32(len(argv) - 1), Field: at.Field_FIELD_PANE_ID}}}}}}},
 		}}},
@@ -154,7 +154,7 @@ func Disarm(ctx context.Context, world *at.World, throwaway string) error {
 
 // Death is what the hook found of a pane whose program ended.
 type Death struct {
-	Pane, Window string
+	Pane, Tab string
 	Watch
 	// Status is the program's exit status; Signal names the signal instead when one
 	// ended it.
@@ -196,9 +196,9 @@ func (d Death) Message() string {
 	row("closed by", "its program, not Nelson")
 	b.WriteString("\n" + ForClaude + "\n\n")
 	table()
-	row("pane", d.Pane+", in window "+d.Window+", now gone")
+	row("pane", d.Pane+", in tab "+d.Tab+", now gone")
 	if d.Throwaway != "" {
-		row("test server", d.Throwaway+": an attach exits 1 when its server ends, by its time limit, kill-server or a crash")
+		row("test server", d.Throwaway+": an attach exits 1 when its server ends, by its time limit, ordos end or a crash")
 	}
 	if len(d.Lines) == 0 {
 		row("screen", "empty")
@@ -222,7 +222,7 @@ func Died(ctx context.Context, world *at.World, pane uint32, wake func(session, 
 	fields := []*at.FieldRef{
 		at.Known(at.Field_FIELD_PANE_DEAD), at.Known(at.Field_FIELD_PANE_DEAD_STATUS), at.Known(at.Field_FIELD_PANE_DEAD_SIGNAL),
 		at.User(optLabel), at.User(optSession), at.User(optThrowaway),
-		at.Known(at.Field_FIELD_SESSION_NAME), at.Known(at.Field_FIELD_WINDOW_INDEX), at.Known(at.Field_FIELD_WINDOW_NAME),
+		at.Known(at.Field_FIELD_SESSION_NAME), at.Known(at.Field_FIELD_TAB_INDEX), at.Known(at.Field_FIELD_TAB_NAME),
 	}
 	r, err := world.Query(ctx, &at.Query{Target: at.PaneTarget(pane), Fields: fields})
 	if err != nil {
@@ -234,14 +234,14 @@ func Died(ctx context.Context, world *at.World, pane uint32, wake func(session, 
 	}
 	d = Death{
 		Pane: fmt.Sprintf("%%%d", pane),
-		Window: fmt.Sprintf("%s:%d (%s)", r.Lookup(at.Known(at.Field_FIELD_SESSION_NAME)).GetText(),
-			r.Lookup(at.Known(at.Field_FIELD_WINDOW_INDEX)).GetNumber(), r.Lookup(at.Known(at.Field_FIELD_WINDOW_NAME)).GetText()),
+		Tab: fmt.Sprintf("%s:%d (%s)", r.Lookup(at.Known(at.Field_FIELD_SESSION_NAME)).GetText(),
+			r.Lookup(at.Known(at.Field_FIELD_TAB_INDEX)).GetNumber(), r.Lookup(at.Known(at.Field_FIELD_TAB_NAME)).GetText()),
 		Status: r.Lookup(at.Known(at.Field_FIELD_PANE_DEAD_STATUS)).GetNumber(),
 		Signal: r.Lookup(at.Known(at.Field_FIELD_PANE_DEAD_SIGNAL)).GetText(),
 		Watch:  Watch{Label: label, Session: r.Lookup(at.User(optSession)).GetText(), Throwaway: r.Lookup(at.User(optThrowaway)).GetText()},
 	}
 	start := int32(-200)
-	if c, err := world.Capture(ctx, &at.Capture{Target: at.PaneTarget(pane), StartLine: &start, Join: true}); err == nil {
+	if c, err := world.PaneCapture(ctx, &at.PaneCapture{Target: at.PaneTarget(pane), StartLine: &start, Join: true}); err == nil {
 		lines := make([]string, 0, len(c.GetLines()))
 		for _, l := range c.GetLines() {
 			lines = append(lines, l.GetText())
@@ -255,7 +255,7 @@ func Died(ctx context.Context, world *at.World, pane uint32, wake func(session, 
 	return d, true, errors.Join(killErr, wake(d.Session, d.Message()))
 }
 
-// tail is a screen's last lines, without the blank rows below them or the line tmux
+// tail is a screen's last lines, without the blank rows below them or the line the sessions role
 // adds to a dead pane.
 func tail(screen []string) []string {
 	lines := append([]string(nil), screen...)

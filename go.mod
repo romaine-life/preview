@@ -11,4 +11,4 @@ require (
 
 // LOCAL ONLY (ATT-55): the world's language from at-protocol's att-55-ordos-names
 // worktree; becomes its release tag when the join lands.
-replace forgejo.romaine.life/romaine-life/at-protocol => ../../../../at-protocol/.claude/worktrees/att-55-ordos-names
+replace forgejo.romaine.life/romaine-life/at-protocol => ../../../../at-protocol/.claude/worktrees/ord-23-names
