@@ -2,7 +2,7 @@
 
 Watches the panes a session opens in Nelson's tab to show him something
 ([SES-174](https://openproject.home.romaine.life/wp/SES-174)): a test server's split from
-tmux-throwaway's `show` or `show-pane`, or a window from `tmux-preview window`. When one closes
+tmux-throwaway's `show` or `show-pane`, or a tab from `tmux-preview tab`. When one closes
 some way other than by him, the session is told, through at-claude's wake as tmux-preview's
 message, with the pane's last lines; when he closes it, nothing is said.
 

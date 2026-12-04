@@ -1,6 +1,6 @@
 // Package preview watches the panes a session opens in Nelson's world to show him
 // something (SES-174): a test world's split from tmux-throwaway show or show-pane, or
-// a tab from tmux-preview window. When one closes some way other than by him, the
+// a tab from tmux-preview tab. When one closes some way other than by him, the
 // session is told, through at-claude's wake as tmux-preview's message, with the pane's
 // last lines; when he closes it, nothing is said.
 //
