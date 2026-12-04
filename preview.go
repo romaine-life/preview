@@ -57,6 +57,12 @@ const (
 // lastLines is how much of a dead pane's screen the wake carries.
 const lastLines = 20
 
+// SessionField is the Claude session running in a pane: claude-pane's hook marks the
+// pane with it (@claude-session) when the session starts. A tool opening a preview asks
+// the world for its caller pane's, which is the Watch's Session; it reads no environment
+// (language-and-tools 3).
+var SessionField = at.User("claude-session")
+
 // Watch is what an armed pane is.
 type Watch struct {
 	// Session is the Claude session that opened it, which is woken; empty for one
